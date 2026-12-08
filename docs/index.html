@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TOTP 2FA Interactive Demo — RFC 6238</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --card: #111827;
+            --panel: #0f172a;
+            --border: #1e293b;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --green: #4ade80;
+            --red: #f87171;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: radial-gradient(circle at top, #172554 0%, var(--bg) 55%);
+            color: var(--text);
+            margin: 0;
+            padding: 2rem 1rem 3rem;
+            min-height: 100vh;
+        }
+        .container { max-width: 820px; margin: 0 auto; }
+        .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+        .header h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+        .header p { margin: .35rem 0 0; color: var(--muted); font-size: .92rem; }
+        .nav-links { display: flex; gap: .5rem; flex-wrap: wrap; }
+        .nav-links a {
+            text-decoration: none;
+            color: var(--text);
+            background: var(--card);
+            border: 1px solid var(--border);
+            padding: .45rem .8rem;
+            border-radius: 8px;
+            font-size: .85rem;
+        }
+        .nav-links a:hover { border-color: var(--accent); color: var(--accent); }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+        @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 1.35rem;
+            box-shadow: 0 12px 30px rgba(0,0,0,.35);
+        }
+        .card h2 { margin: 0 0 1rem; font-size: 1.08rem; color: #f8fafc; }
+        label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: .3rem; }
+        input[type="text"] {
+            width: 100%;
+            padding: .6rem .75rem;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            background: var(--panel);
+            color: var(--text);
+            font-size: .95rem;
+            margin-bottom: .85rem;
+        }
+        input[type="text"]:focus { outline: none; border-color: var(--accent); }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+        .qr-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1rem;
+            margin: .5rem 0 1rem;
+        }
+        #qrBox {
+            background: #ffffff;
+            padding: 10px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 168px;
+            min-height: 168px;
+        }
+        .secret-box {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: .75rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: .85rem;
+            word-break: break-all;
+            margin-bottom: .75rem;
+        }
+        .btn-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+        button {
+            padding: .6rem 1rem;
+            border: 0;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: .9rem;
+            cursor: pointer;
+            background: var(--accent);
+            color: #082f49;
+        }
+        button:hover { filter: brightness(1.08); }
+        button.secondary { background: #1e293b; color: var(--text); border: 1px solid #334155; }
+        .otp-display {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1rem;
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+        .otp-code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 2.2rem;
+            font-weight: 700;
+            letter-spacing: .35rem;
+            color: var(--green);
+            margin: .25rem 0;
+        }
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            background: #1e293b;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: .6rem;
+        }
+        .progress-bar {
+            height: 100%;
+            background: var(--accent);
+            transition: width .25s linear;
+        }
+        .status {
+            margin-top: .9rem;
+            padding: .75rem .9rem;
+            border-radius: 8px;
+            font-size: .88rem;
+            line-height: 1.45;
+            display: none;
+        }
+        .status.ok { display: block; background: rgba(34,197,94,.14); border: 1px solid #22c55e; color: #86efac; }
+        .status.err { display: block; background: rgba(239,68,68,.14); border: 1px solid #ef4444; color: #fca5a5; }
+        .meta { font-size: .78rem; color: var(--muted); margin-top: .5rem; }
+        .log {
+            margin-top: 1rem;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: .75rem;
+            max-height: 150px;
+            overflow-y: auto;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: .78rem;
+            color: var(--muted);
+        }
+        .log div { margin-bottom: .3rem; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>TOTP 2FA Interactive Demo (RFC 6238)</h1>
+            <p>Browser mirror of the PHP/Yii2 <code>TotpService</code> with Google Authenticator QR provisioning &amp; replay protection.</p>
+        </div>
+        <div class="nav-links">
+            <a href="https://github.com/dangerinw/yii2-totp-2fa-demo" target="_blank" rel="noopener">GitHub Repo (PHP / Yii2)</a>
+            <a href="https://github.com/dangerinw/enterprise-erp-case-study" target="_blank" rel="noopener">ERP Case Study</a>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>1. Provision Authenticator</h2>
+            <div class="row">
+                <div>
+                    <label for="issuer">Issuer</label>
+                    <input id="issuer" type="text" value="DemoERP">
+                </div>
+                <div>
+                    <label for="account">Account</label>
+                    <input id="account" type="text" value="developer@example.com">
+                </div>
+            </div>
+
+            <div class="qr-wrap">
+                <div id="qrBox">Generating QR...</div>
+                <div class="meta">Scan with Google Authenticator. Generated 100% locally in your browser.</div>
+            </div>
+
+            <label>Base32 Secret (160-bit)</label>
+            <div class="secret-box" id="secretText"></div>
+
+            <label>Provisioning URI</label>
+            <div class="secret-box" id="uriText"></div>
+
+            <div class="btn-row">
+                <button type="button" id="regenBtn">Generate New Secret</button>
+                <button type="button" class="secondary" id="copySecretBtn">Copy Secret</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>2. Live Token &amp; Replay-Safe Verify</h2>
+            <div class="otp-display">
+                <div class="meta">Current 6-digit TOTP (30s step: <span id="stepText">-</span>)</div>
+                <div class="otp-code" id="liveOtp">------</div>
+                <div class="meta">Refreshes in <span id="countdownText">30</span>s</div>
+                <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+            </div>
+
+            <label for="otpInput">Enter 6-digit OTP (from your app or above)</label>
+            <input id="otpInput" type="text" maxlength="6" inputmode="numeric" placeholder="000000" autocomplete="one-time-code">
+
+            <div class="btn-row">
+                <button type="button" id="verifyBtn">Verify Code</button>
+                <button type="button" class="secondary" id="fillCurrentBtn">Fill Current Code</button>
+            </div>
+
+            <div id="verifyStatus" class="status"></div>
+
+            <div class="meta" style="margin-top: 1rem;">Verification Audit Log (<code>lastAcceptedStep</code> replay guard):</div>
+            <div class="log" id="auditLog"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let currentSecret = '';
+    let lastAcceptedStep = null;
+
+    function base32Encode(bytes) {
+        let buffer = 0, bitsLeft = 0, out = '';
+        for (const b of bytes) {
+            buffer = (buffer << 8) | b;
+            bitsLeft += 8;
+            while (bitsLeft >= 5) {
+                bitsLeft -= 5;
+                out += BASE32[(buffer >> bitsLeft) & 0x1F];
+            }
+        }
+        if (bitsLeft > 0) {
+            out += BASE32[(buffer << (5 - bitsLeft)) & 0x1F];
+        }
+        return out;
+    }
+
+    function base32Decode(str) {
+        const clean = str.toUpperCase().replace(/[\s-]+/g, '').replace(/=+$/, '');
+        let buffer = 0, bitsLeft = 0;
+        const out = [];
+        for (const ch of clean) {
+            const val = BASE32.indexOf(ch);
+            if (val === -1) throw new Error('Invalid Base32 character: ' + ch);
+            buffer = (buffer << 5) | val;
+            bitsLeft += 5;
+            if (bitsLeft >= 8) {
+                bitsLeft -= 8;
+                out.push((buffer >> bitsLeft) & 0xFF);
+            }
+        }
+        return new Uint8Array(out);
+    }
+
+    function generateSecret(byteLength = 20) {
+        const bytes = new Uint8Array(byteLength);
+        crypto.getRandomValues(bytes);
+        return base32Encode(bytes);
+    }
+
+    // Pure-JS SHA-1 fallback for non-secure contexts (e.g., file://)
+    function sha1(bytes) {
+        const len = bytes.length;
+        const bitLen = len * 8;
+        const padLen = ((len + 8) >> 6) + 1;
+        const words = new Uint32Array(padLen * 16);
+        for (let i = 0; i < len; i++) {
+            words[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
+        }
+        words[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+        words[words.length - 2] = Math.floor(bitLen / 0x100000000);
+        words[words.length - 1] = bitLen >>> 0;
+
+        let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+        const w = new Uint32Array(80);
+        for (let i = 0; i < words.length; i += 16) {
+            for (let t = 0; t < 16; t++) w[t] = words[i + t];
+            for (let t = 16; t < 80; t++) {
+                const n = w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16];
+                w[t] = (n << 1) | (n >>> 31);
+            }
+            let a = h0, b = h1, c = h2, d = h3, e = h4;
+            for (let t = 0; t < 80; t++) {
+                let f, k;
+                if (t < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
+                else if (t < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+                else if (t < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+                else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+                const temp = (((a << 5) | (a >>> 27)) + f + e + k + w[t]) >>> 0;
+                e = d; d = c; c = ((b << 30) | (b >>> 2)) >>> 0; b = a; a = temp;
+            }
+            h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+        }
+        const out = new Uint8Array(20);
+        [h0, h1, h2, h3, h4].forEach((h, idx) => {
+            out[idx * 4] = (h >>> 24) & 0xFF;
+            out[idx * 4 + 1] = (h >>> 16) & 0xFF;
+            out[idx * 4 + 2] = (h >>> 8) & 0xFF;
+            out[idx * 4 + 3] = h & 0xFF;
+        });
+        return out;
+    }
+
+    async function hmacSha1(keyBytes, msgBytes) {
+        if (window.crypto && window.crypto.subtle) {
+            const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+            const sig = await crypto.subtle.sign('HMAC', key, msgBytes);
+            return new Uint8Array(sig);
+        }
+        const blockSize = 64;
+        const key = keyBytes.length > blockSize ? sha1(keyBytes) : keyBytes;
+        const ipad = new Uint8Array(blockSize + msgBytes.length);
+        const opad = new Uint8Array(blockSize + 20);
+        for (let i = 0; i < blockSize; i++) {
+            const kb = i < key.length ? key[i] : 0;
+            ipad[i] = kb ^ 0x36;
+            opad[i] = kb ^ 0x5C;
+        }
+        ipad.set(msgBytes, blockSize);
+        opad.set(sha1(ipad), blockSize);
+        return sha1(opad);
+    }
+
+    async function generateHotp(secret, counter, digits = 6) {
+        const key = base32Decode(secret);
+        const msg = new Uint8Array(8);
+        let c = BigInt(counter);
+        for (let i = 7; i >= 0; i--) {
+            msg[i] = Number(c & 0xFFn);
+            c >>= 8n;
+        }
+        const hash = await hmacSha1(key, msg);
+        const offset = hash[hash.length - 1] & 0x0F;
+        const binary =
+            ((hash[offset] & 0x7F) << 24) |
+            ((hash[offset + 1] & 0xFF) << 16) |
+            ((hash[offset + 2] & 0xFF) << 8) |
+            (hash[offset + 3] & 0xFF);
+        return String(binary % (10 ** digits)).padStart(digits, '0');
+    }
+
+    function buildUri() {
+        const issuer = document.getElementById('issuer').value.trim() || 'DemoERP';
+        const account = document.getElementById('account').value.trim() || 'user@example.com';
+        const label = encodeURIComponent(`${issuer}:${account}`);
+        const params = new URLSearchParams({
+            secret: currentSecret,
+            issuer,
+            algorithm: 'SHA1',
+            digits: '6',
+            period: '30',
+        });
+        return `otpauth://totp/${label}?${params.toString()}`;
+    }
+
+    function renderProvisioning() {
+        const uri = buildUri();
+        document.getElementById('secretText').textContent = currentSecret;
+        document.getElementById('uriText').textContent = uri;
+
+        const qrBox = document.getElementById('qrBox');
+        if (typeof window.qrcode === 'function') {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(uri);
+            qr.make();
+            qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0 });
+        } else {
+            qrBox.textContent = 'QR library unavailable offline — use Secret above.';
+        }
+    }
+
+    async function tick() {
+        const now = Math.floor(Date.now() / 1000);
+        const step = Math.floor(now / 30);
+        const remaining = 30 - (now % 30);
+        const code = await generateHotp(currentSecret, step);
+
+        document.getElementById('stepText').textContent = String(step);
+        document.getElementById('liveOtp').textContent = code;
+        document.getElementById('countdownText').textContent = String(remaining);
+        document.getElementById('progressBar').style.width = `${(remaining / 30) * 100}%`;
+    }
+
+    function appendLog(msg) {
+        const log = document.getElementById('auditLog');
+        const line = document.createElement('div');
+        line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+        log.prepend(line);
+    }
+
+    async function verifySubmittedCode() {
+        const input = document.getElementById('otpInput').value.trim();
+        const statusEl = document.getElementById('verifyStatus');
+        if (!/^\d{6}$/.test(input)) {
+            statusEl.className = 'status err';
+            statusEl.textContent = 'Please enter a 6-digit numeric OTP code.';
+            return;
+        }
+
+        const nowStep = Math.floor(Math.floor(Date.now() / 1000) / 30);
+        let matchedStep = null;
+
+        for (let offset = -1; offset <= 1; offset++) {
+            const step = nowStep + offset;
+            if (step < 0) continue;
+            if (lastAcceptedStep !== null && step <= lastAcceptedStep) continue;
+            const expected = await generateHotp(currentSecret, step);
+            if (expected === input) {
+                matchedStep = step;
+                break;
+            }
+        }
+
+        if (matchedStep !== null) {
+            lastAcceptedStep = matchedStep;
+            statusEl.className = 'status ok';
+            statusEl.textContent = `Verified! Matched time-step ${matchedStep}. Re-submitting a code for step <= ${matchedStep} is now blocked.`;
+            appendLog(`ACCEPTED code=${input} step=${matchedStep}`);
+        } else {
+            statusEl.className = 'status err';
+            statusEl.textContent = lastAcceptedStep !== null
+                ? `Rejected: code is invalid, expired, or already used (lastAcceptedStep=${lastAcceptedStep}).`
+                : 'Rejected: invalid or expired OTP code.';
+            appendLog(`REJECTED code=${input} (lastAcceptedStep=${lastAcceptedStep ?? 'none'})`);
+        }
+    }
+
+    function resetSecret() {
+        currentSecret = generateSecret();
+        lastAcceptedStep = null;
+        document.getElementById('verifyStatus').className = 'status';
+        document.getElementById('otpInput').value = '';
+        renderProvisioning();
+        tick();
+        appendLog('Generated new 160-bit Base32 secret.');
+    }
+
+    document.getElementById('regenBtn').addEventListener('click', resetSecret);
+    document.getElementById('issuer').addEventListener('input', renderProvisioning);
+    document.getElementById('account').addEventListener('input', renderProvisioning);
+    document.getElementById('verifyBtn').addEventListener('click', verifySubmittedCode);
+    document.getElementById('fillCurrentBtn').addEventListener('click', () => {
+        document.getElementById('otpInput').value = document.getElementById('liveOtp').textContent;
+    });
+    document.getElementById('copySecretBtn').addEventListener('click', async () => {
+        if (navigator.clipboard) {
+            await navigator.clipboard.writeText(currentSecret);
+            appendLog('Copied Base32 secret to clipboard.');
+        }
+    });
+
+    resetSecret();
+    setInterval(tick, 500);
+})();
+</script>
+</body>
+</html>

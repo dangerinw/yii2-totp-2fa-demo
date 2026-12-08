@@ -1,6 +1,10 @@
 # Yii2 / PHP 8+ TOTP Two-Factor Authentication (2FA) Demo
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-38bdf8?style=flat-square)](https://dangerinw.github.io/yii2-totp-2fa-demo/)
+
 Clean-room **RFC 6238 / RFC 4226** Time-based One-Time Password (TOTP) implementation compatible with **Google Authenticator** and standard authenticator apps, paired with **Yii2 MVC integration examples** and PHPUnit test vectors.
+
+> **Live Interactive Demo (GitHub Pages):** https://dangerinw.github.io/yii2-totp-2fa-demo/
 
 > **Background:** Built as a standalone, open-source reference demonstrating the TOTP 2FA architecture I designed and deployed in production enterprise systems.
 
@@ -47,6 +51,8 @@ sequenceDiagram
 yii2-totp-2fa-demo/
 ├── src/
 │   └── TotpService.php                  # Core RFC 6238 TOTP & Base32 service
+├── docs/
+│   └── index.html                       # Static GitHub Pages interactive demo (QR + Web Crypto)
 ├── examples/yii2/
 │   ├── controllers/TwoFactorController.php
 │   ├── migrations/m000001_000001_add_totp_to_user.php
